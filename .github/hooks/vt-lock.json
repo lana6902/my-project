@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "python3 \"$COPILOT_HOOK_DIR/vt-lock.py\"",
+        "matcher": ".*",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}

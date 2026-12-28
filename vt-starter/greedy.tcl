@@ -1,18 +1,22 @@
 # Greedy Vt-swap baseline (no language model), with an optional leakage-recovery pass.
-# Greedy: each step takes the worst setup path, tries upgrading each of its cells by one
-# Vt level (R -> L -> SL), undoes each try, and keeps the single swap chosen by the
-# selection rule. Stops when setup and hold are met, when no swap improves, or when hold
+# Greedy: each step collects candidate cells (rule wns: the worst setup path; rule tns:
+# the worst path of every failing endpoint), tries upgrading each by one Vt level
+# (R -> L -> SL), undoes each try, and keeps the single swap chosen by the rule. Stops when setup and hold are met, when no swap improves, or when hold
 # breaks.
 # Recovery (only after greedy met timing): tries to move upgraded cells one level back,
 # largest leakage saving first, keeping a move only if setup and hold still hold.
 #
 # Run from vt-starter/:  tools/OpenSTA/build/sta -no_splash -exit greedy.tcl
+# Choose the rule with an environment variable (default wns):
+#   RULE=tns tools/OpenSTA/build/sta -no_splash -exit greedy.tcl
 
 # ---------- settings ----------
-set RULE          wns                  ;# selection rule: proc pick_$RULE is called
-set CSV_PATH      results/greedy_wns.csv
+# A rule is a pair of procs: cands_$RULE (which cells to try) and pick_$RULE (which to keep).
+set RULE          [expr {[info exists ::env(RULE)] ? $::env(RULE) : "wns"}]
+if {$RULE ni {wns tns}} { error "unknown RULE '$RULE' (use wns or tns)" }
+set CSV_PATH      results/greedy_${RULE}.csv
 set RECOVERY      1                    ;# 1 = run leakage recovery after a successful greedy
-set REC_CSV_PATH  results/greedy_wns_recovery.csv
+set REC_CSV_PATH  results/greedy_${RULE}_recovery.csv
 set MAX_STEPS     1000                 ;# safety net against an endless loop
 
 # ---------- load the design (same as first_check.tcl) ----------
@@ -70,20 +74,38 @@ proc measure {} {
     leak [leakage_nw]]
 }
 
-# Cells on the current worst setup path, endpoint first, no duplicates, no ports.
-proc worst_path_cells {} {
-  set pe [lindex [find_timing_paths -path_delay max -group_path_count 1 -sort_by_slack] 0]
+# Cells on the given path ends, in order (endpoint first), no duplicates, no ports.
+proc path_cells {path_ends} {
   set cells {}
   set seen [dict create]
-  foreach pin [[$pe path] pins] {
-    if {[$pin is_top_level_port]} { continue }
-    set c [$pin instance]
-    set name [get_full_name $c]
-    if {[dict exists $seen $name]} { continue }
-    dict set seen $name 1
-    lappend cells $c
+  foreach pe $path_ends {
+    foreach pin [[$pe path] pins] {
+      if {[$pin is_top_level_port]} { continue }
+      set c [$pin instance]
+      set name [get_full_name $c]
+      if {[dict exists $seen $name]} { continue }
+      dict set seen $name 1
+      lappend cells $c
+    }
   }
   return $cells
+}
+
+# ---------- candidate sets ----------
+# Rule wns: cells on the current worst setup path.
+proc cands_wns {} {
+  path_cells [lrange [find_timing_paths -path_delay max -group_path_count 1 -sort_by_slack] 0 0]
+}
+# Rule tns: cells on the worst path of every failing setup endpoint, worst endpoint
+# first. TNS is the sum of these paths' negative slacks, so a cell on no such path
+# cannot change TNS.
+proc cands_tns {} {
+  set failing {}
+  foreach pe [find_timing_paths -path_delay max -slack_max 0 -endpoint_path_count 1 \
+                -group_path_count 1000000 -sort_by_slack] {
+    if {[$pe slack] < 0} { lappend failing $pe }
+  }
+  path_cells $failing
 }
 
 # ---------- selection rules ----------
@@ -98,6 +120,19 @@ proc pick_wns {cands} {
     set dwns [dict get $c dwns]
     if {$dwns <= 0} { continue }
     set ratio [expr {$dwns / max([dict get $c dleak], 1e-12)}]
+    if {$best eq "" || $ratio > $best_ratio} { set best $c; set best_ratio $ratio }
+  }
+  return $best
+}
+
+# Rule tns: best TNS gain per added leakage, only among swaps that improve TNS.
+proc pick_tns {cands} {
+  set best ""
+  set best_ratio 0
+  foreach c $cands {
+    set dtns [dict get $c dtns]
+    if {$dtns <= 0} { continue }
+    set ratio [expr {$dtns / max([dict get $c dleak], 1e-12)}]
     if {$best eq "" || $ratio > $best_ratio} { set best $c; set best_ratio $ratio }
   }
   return $best
@@ -133,7 +168,7 @@ proc run_greedy {rule csv_path max_steps} {
 
     # Try every one-level upgrade on the worst path, undoing each one.
     set cands {}
-    foreach cell [worst_path_cells] {
+    foreach cell [cands_$rule] {
       set from [flavour_of $cell]
       set to [next_flavour $from]
       if {$to eq ""} { continue }
@@ -145,10 +180,10 @@ proc run_greedy {rule csv_path max_steps} {
         dtns  [expr {[dict get $m tns]  - [dict get $cur tns]}] \
         dleak [expr {[dict get $m leak] - [dict get $cur leak]}]]
     }
-    if {[llength $cands] == 0} { set reason "stuck: every cell on the worst path is already SLVT"; break }
+    if {[llength $cands] == 0} { set reason "stuck: every candidate cell is already SLVT"; break }
 
     set best [pick_$rule $cands]
-    if {$best eq ""} { set reason "stuck: no one-level swap on the worst path improves WNS"; break }
+    if {$best eq ""} { set reason "stuck: no one-level swap among the candidates improves [string toupper $rule]"; break }
 
     # Keep the chosen swap. Swap-back restores identical results, so the measured
     # numbers of the candidate are the new state; no extra timing run is needed.

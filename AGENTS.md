@@ -27,3 +27,4 @@ These reveal baseline results:
 - `vt-starter/results/`
 - `vt-starter/greedy.tcl`
 - `docs/disclosure.md`
+- `docs/spec.md`

@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-NO_ACCESS = ["vt-starter/results", "vt-starter/greedy.tcl", "docs/disclosure.md"]
+NO_ACCESS = ["vt-starter/results", "vt-starter/greedy.tcl", "docs/disclosure.md", "docs/spec.md"]
 READ_ONLY = ["vt-starter/design", "vt-starter/lib", "vt-starter/tools", ".github",
              "AGENTS.md", "GLOSSARY.md", "start-vt-agent.sh"]
 
@@ -36,7 +36,7 @@ EDIT_TOOLS = {"edit", "create", "apply_patch", "str_replace_editor"}
 SHELL_TOOLS = {"bash", "write_bash", "powershell", "write_powershell"}
 
 # Words that name a NO_ACCESS path, in a shell command or a search pattern.
-SECRET_WORDS = re.compile(r"results|greedy|disclosure", re.IGNORECASE)
+SECRET_WORDS = re.compile(r"results|greedy|disclosure|\bspec\b", re.IGNORECASE)
 # git reads its history (which holds the results); network tools can fetch them from GitHub.
 SHELL_BANNED = re.compile(r"\bgit\b|\bcurl\b|\bwget\b|\bgh\b", re.IGNORECASE)
 # Words that name a READ_ONLY path in a shell command.

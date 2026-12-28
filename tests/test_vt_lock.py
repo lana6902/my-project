@@ -38,6 +38,10 @@ SHOULD_BLOCK = [
     ("view", {"path": "./vt-starter/../vt-starter/greedy.tcl"}),
     ("view", {"path": str(ROOT / "vt-starter/results")}),
     ("str_replace_editor", {"command": "view", "path": "docs/disclosure.md"}),
+    ("view", {"path": "docs/spec.md"}),
+    ("rg", {"pattern": "nW", "paths": "docs"}),
+    ("rg", {"pattern": "nW", "paths": "docs/spec.md"}),
+    ("glob", {"pattern": "*.md", "paths": "docs"}),
     ("grep", {"pattern": "leakage", "path": "vt-starter/results"}),
     ("grep", {"pattern": "leakage"}),                         # whole repo
     ("grep", {"pattern": "leakage", "path": "vt-starter"}),   # folder above results/
@@ -72,6 +76,8 @@ SHOULD_BLOCK = [
     ("bash", {"command": "cat vt-starter/greedy.tcl"}),
     ("bash", {"command": "head vt-starter/results/greedy_wns.csv"}),
     ("bash", {"command": "cat docs/DISCLOSURE.md"}),
+    ("bash", {"command": "cat docs/spec.md"}),
+    ("bash", {"command": "grep SC6 docs/Spec.md"}),
     # git and network
     ("bash", {"command": "git log -p"}),
     ("bash", {"command": "git show HEAD~3:vt-starter/design/gcd.sdc"}),
@@ -112,6 +118,8 @@ SHOULD_PASS = [
     ("list_bash", {}),
     ("bash", {"command": "ls vt-starter/design"}),
     ("bash", {"command": "wc -l vt-starter/design/gcd_rvt.v"}),
+    ("bash", {"command": "grep -c inspect vt-starter/first_check.tcl"}),   # "inspect" is not "spec"
+    ("view", {"path": "docs/project-proposal.md"}),
     ("skill", {"skill": "vt-rules"}),
 ]
 

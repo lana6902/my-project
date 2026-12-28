@@ -21,3 +21,4 @@ The format, with an example (copy the shape, not the words):
 
 ## My log
 
+- W08 · Claude · Used for: two greedy baselines (WNS and TNS rules) with leakage recovery· Checked by: Claude ran each greedy rule twice with identical results, and separately written code gave the same leakage for both rules. That second check also showed that the TNS rule tried too few cells, so I am adding a third version that tries all cells. I opened the results file myself and checked that timing is met (WNS above 0, TNS = 0) and leakage is 101.887 nW. 

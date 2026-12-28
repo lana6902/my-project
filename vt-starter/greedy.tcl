@@ -1,6 +1,7 @@
 # Greedy Vt-swap baseline (no language model), with an optional leakage-recovery pass.
 # Greedy: each step collects candidate cells (rule wns: the worst setup path; rule tns:
-# the worst path of every failing endpoint), tries upgrading each by one Vt level
+# the worst path of every failing endpoint; rule tns_all: every cell that can still be
+# upgraded), tries upgrading each by one Vt level
 # (R -> L -> SL), undoes each try, and keeps the single swap chosen by the rule. Stops when setup and hold are met, when no swap improves, or when hold
 # breaks.
 # Recovery (only after greedy met timing): tries to move upgraded cells one level back,
@@ -13,7 +14,7 @@
 # ---------- settings ----------
 # A rule is a pair of procs: cands_$RULE (which cells to try) and pick_$RULE (which to keep).
 set RULE          [expr {[info exists ::env(RULE)] ? $::env(RULE) : "wns"}]
-if {$RULE ni {wns tns}} { error "unknown RULE '$RULE' (use wns or tns)" }
+if {$RULE ni {wns tns tns_all}} { error "unknown RULE '$RULE' (use wns, tns or tns_all)" }
 set CSV_PATH      results/greedy_${RULE}.csv
 set RECOVERY      1                    ;# 1 = run leakage recovery after a successful greedy
 set REC_CSV_PATH  results/greedy_${RULE}_recovery.csv
@@ -97,8 +98,8 @@ proc cands_wns {} {
   path_cells [lrange [find_timing_paths -path_delay max -group_path_count 1 -sort_by_slack] 0 0]
 }
 # Rule tns: cells on the worst path of every failing setup endpoint, worst endpoint
-# first. TNS is the sum of these paths' negative slacks, so a cell on no such path
-# cannot change TNS.
+# first. TNS is the sum of these paths' negative slacks. A cell off these paths can
+# still change TNS (rule tns_all found such cells, e.g. _309_); why is not yet known.
 proc cands_tns {} {
   set failing {}
   foreach pe [find_timing_paths -path_delay max -slack_max 0 -endpoint_path_count 1 \
@@ -106,6 +107,14 @@ proc cands_tns {} {
     if {[$pe slack] < 0} { lappend failing $pe }
   }
   path_cells $failing
+}
+# Rule tns_all: every cell in the design that can still go up one level.
+proc cands_tns_all {} {
+  set cells {}
+  foreach c [get_cells *] {
+    if {[next_flavour [flavour_of $c]] ne ""} { lappend cells $c }
+  }
+  return $cells
 }
 
 # ---------- selection rules ----------
@@ -137,6 +146,9 @@ proc pick_tns {cands} {
   }
   return $best
 }
+
+# Rule tns_all: same choice as tns, over a larger candidate set.
+proc pick_tns_all {cands} { pick_tns $cands }
 
 # ---------- greedy ----------
 proc log_step {csv step cell from to m} {
